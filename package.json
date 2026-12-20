@@ -1,0 +1,36 @@
+{
+  "name": "installer-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "node server.js",
+    "test": "node --test src/*.test.js",
+    "predev": "sh build.sh",
+    "prebuild": "sh build.sh",
+    "start": "node server.js",
+    "test:browser": "node tests/browser.js",
+    "test:mirror": "node tests/flash.js"
+  },
+  "dependencies": {
+    "@lottiefiles/dotlottie-web": "^0.84.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "@yume-chan/adb": "^2.6.4",
+    "@yume-chan/adb-credential-web": "^2.1.0",
+    "@yume-chan/adb-daemon-webusb": "^2.3.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "sirv": "^3.0.2",
+    "smol-toml": "^1.9.1",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.0",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^5.4.0"
+  }
+}

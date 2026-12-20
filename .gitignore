@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.local
+.vite/
+
+public/installer.wasm
+src/wasm_exec.js

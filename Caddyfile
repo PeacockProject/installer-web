@@ -1,0 +1,4 @@
+install.peacockos.org {
+  encode zstd gzip
+  reverse_proxy installer:8080
+}
