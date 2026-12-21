@@ -44,6 +44,7 @@ function Question({ field, index }) {
 
 export default function OobeSetup({ onStage }) {
   const [prefix, setPrefix] = useState("");
+  const [checkFailed, setCheckFailed] = useState(false);
   const [paired, setPaired] = useState(false);
   const [page, setPage] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -57,20 +58,22 @@ export default function OobeSetup({ onStage }) {
   useEffect(() => () => onStage(null), [onStage]);
 
   useEffect(() => {
-    if (paired) return;
+    if (paired || checkFailed) return;
     let stopped = false, timer;
     setPrefix("");
-    async function identify() {
-      try {
-        const value = await OOBEFingerprint();
-        if (!stopped && value) setPrefix(value);
-      } catch {
-        if (!stopped) timer = setTimeout(identify, 1500);
-      }
+    const started = Date.now();
+    async function identify(retry = true) {
+      const value = await OOBEFingerprint().catch(() => "");
+      if (stopped) return;
+      if (value) setPrefix(value);
+      // Allow a quick refusal while the service starts. A USB timeout already took 10s.
+      else if (retry && Date.now() - started < 5000)
+        timer = setTimeout(() => identify(false), 1500);
+      else setCheckFailed(true);
     }
     identify();
     return () => { stopped = true; clearTimeout(timer); };
-  }, [paired]);
+  }, [paired, checkFailed]);
 
   useEffect(() => {
     let stopped = false, timer;
@@ -136,7 +139,9 @@ export default function OobeSetup({ onStage }) {
           {configuring ? "Configuring your device" : page?.title || (paired ? "Connected" : "Set up from this computer")}
         </h2>
         <p className="prose" aria-live="polite">
-          {paired ? description : prefix ? <>Check that the code on your phone starts with <strong className="mono">{prefix}</strong>. If it matches, enter the last six digits.</> : "Checking the connected phone…"}
+          {paired ? description : checkFailed
+            ? "Couldn’t reach setup over USB. Check that your phone is on the setup screen and try again. If this keeps happening, finish setup on the phone or in Peacock GUI."
+            : prefix ? <>Check that the code on your phone starts with <strong className="mono">{prefix}</strong>. If it matches, enter the last six digits.</> : "Checking the connected phone…"}
         </p>
         {page?.progress >= 0 && <progress style={{ width: "100%" }} max="100" value={page.progress} />}
         {page?.internet && (
@@ -155,18 +160,21 @@ export default function OobeSetup({ onStage }) {
         </div>}
       </div>
       <form className="setup-form" key={page?.revision ?? "pair"} onSubmit={submit}>
-        {!paired ? (
+        {!paired ? prefix && (
           <label className="field">
             <span className="field-label">Six-digit PIN</span>
             <input className="inp mono" name="code" required autoComplete="off" spellCheck={false}
-              placeholder="000000" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} disabled={!prefix} />
+              placeholder="000000" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} />
           </label>
         ) : page?.fields?.map((field, i) => <Question key={i} field={field} index={i} />)}
         {paired && !page?.action && !(page?.progress >= 0) && <WaitingIndicator label="Waiting for the phone" />}
         {(error || page?.error) && <div role="alert" className="field-error">{error || page.error}</div>}
         <div className="actions">
           {page?.back && <Btn disabled={busy} onClick={() => reply("back")}>Back</Btn>}
-          {(!paired || page?.action) && <Btn variant="primary" type="submit" disabled={busy || (!paired && !prefix)}>
+          {!paired && checkFailed && (
+            <Btn type="button" variant="primary" onClick={() => setCheckFailed(false)}>Try again</Btn>
+          )}
+          {(paired ? page?.action : prefix) && <Btn variant="primary" type="submit" disabled={busy}>
             {paired ? page.label : "Pair phone"}
           </Btn>}
         </div>

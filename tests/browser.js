@@ -25,6 +25,7 @@ try {
       errors.push(e);
       console.error(e);
     });
+    let refuseSetup = protocol === 2;
     const sockets = new Map();
     const push = (id, op, data) =>
       page
@@ -38,6 +39,7 @@ try {
         id = b.readUInt32LE(0),
         op = b[4];
       if (op === 1) {
+        if (refuseSetup) return push(id, 3);
         const c = connect(ports[protocol - 1], "127.0.0.1");
         sockets.set(id, c);
         c.once("connect", () => push(id, 1));
@@ -105,6 +107,11 @@ try {
           .getByRole("heading", { name: "Browser test phone" })
           .waitFor();
       } else {
+        const retry = page.getByRole("button", { name: "Try again", exact: true });
+        await retry.waitFor();
+        assert.equal(await page.locator("input[name=code]").count(), 0);
+        refuseSetup = false;
+        await retry.click();
         await page.locator("input[name=code]").fill("123456");
         await page.getByText("Pair phone", { exact: true }).click();
         await page

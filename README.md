@@ -29,7 +29,7 @@ Use a USB data cable. Close desktop ADB, fastboot and other apps claiming the sa
 3. Select PRP recovery to choose the flavor and disk. The final install action erases the selected target. Keep the tab open and the phone plugged in until installation finishes.
 4. Restart and select the phone in first boot. Compare the displayed fingerprint with the phone before entering its six-digit PIN. Follow the phone-owned pages and wait for configuration to finish.
 
-WebUSB recovery requires [PRP 0.0.48](https://github.com/PeacockProject/PRP/commit/c1f246e) or later with FunctionFS enabled. First boot needs [peacock-netdbg 0.1.2 and peacock-oobe 0.3.2](https://github.com/PeacockProject/peacock-ports/commit/e94ead3) or later. These versions are published on genmirror’s edge channel. Older builds and RNDIS-only kernels can still use the on-device UI. Samsung Heimdall and emulator recipes are outside the fastboot path.
+WebUSB recovery requires [PRP 0.0.48](https://github.com/PeacockProject/PRP/commit/c1f246e) or later with FunctionFS enabled. First boot needs [peacock-netdbg 0.1.3](https://github.com/PeacockProject/peacock-ports/commit/3920ff6) and [peacock-oobe 0.3.2](https://github.com/PeacockProject/peacock-ports/commit/e94ead3) or later. These versions are published on genmirror’s edge channel. Older builds and RNDIS-only kernels can still use the on-device UI. Samsung Heimdall and emulator recipes are outside the fastboot path.
 
 ## Deploy with Wrangler
 
