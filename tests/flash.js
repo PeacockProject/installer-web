@@ -64,7 +64,7 @@ try {
             const a =
               {
                 "getvar:product": stage ? "OKAYMinKernel" : "OKAYdaisy",
-                "getvar:unlocked": "OKAYyes",
+                "getvar:unlocked": location.hash === "#locked" ? "OKAYno" : "OKAYyes",
                 "getvar:is-userspace": "OKAYno",
                 "getvar:minkernel-device": "OKAYdaisy",
                 "getvar:minkernel-version": "OKAY0.0.22",
@@ -85,14 +85,30 @@ try {
       value: Object.assign(usb, { requestDevice: async () => device }),
     });
   });
-  await page.goto(
-    process.env.INSTALLER_URL ?? "http://127.0.0.1:" + server.address().port,
-  );
+  const url = process.env.INSTALLER_URL ?? "http://127.0.0.1:" + server.address().port;
+  await page.goto(url + "#locked");
+  await page.getByRole("button", { name: "Select phone" }).click();
+  const instructions = page.getByText("Show unlock instructions");
+  await instructions.waitFor();
+  assert.match(await page.locator("body").innerText(), /development only.*no warranty.*erases all phone data/s);
+  const steps = page.locator("details .steps");
+  assert.equal(await steps.isVisible(), false);
+  await instructions.click();
+  assert.equal(await steps.isVisible(), true);
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await page.goto("about:blank");
+  await page.goto(url);
   for (const [action, result] of [
     ["Flash MinKernel", "MinKernel flashed"],
     ["Install PRP recovery", "PRP recovery flashed"],
   ]) {
     await page.getByRole("button", { name: "Select phone" }).click();
+    await page.getByRole("button", { name: action, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    assert.match(await dialog.innerText(), /development only.*no warranty/s);
+    const before = await page.evaluate(() => window.writes.slice());
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    assert.deepEqual(await page.evaluate(() => window.writes), before);
     await page.getByRole("button", { name: action, exact: true }).click();
     await page
       .getByRole("dialog")

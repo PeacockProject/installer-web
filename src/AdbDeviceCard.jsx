@@ -2,7 +2,7 @@ import React from "react";
 import { Btn, ErrorDetails, WaitingIndicator } from "./shared.jsx";
 import { unlockGuideFor } from "./adbWalkthroughs.js";
 import { findCatalogDevice, DOCS_URL } from "./catalogMatch.js";
-import InlineText from "./InlineText.jsx";
+import { UnlockGuide } from "./InstallWarning.jsx";
 import { rebootAndroid } from "./usb.js";
 export default function AdbDeviceCard({
   device: st,
@@ -122,22 +122,7 @@ export default function AdbDeviceCard({
         bootloader before offering to flash MinKernel.
       </p>
       {st.unlock === "locked" && (
-        <>
-          <p className="prose">
-            Unlocking the bootloader erases all phone data. Back up your files
-            first.
-          </p>
-          <ol className="steps">
-            {guide.steps.map((step, i) => (
-              <li key={i}>
-                <span className="step-n">{i + 1}</span>
-                <span>
-                  <InlineText text={step} />
-                </span>
-              </li>
-            ))}
-          </ol>
-        </>
+        <UnlockGuide guide={guide} />
       )}
       <div className="actions">
         <Btn
