@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Fastboot, partitions } from "./fastboot.js";
 import { packet } from "./streams.js";
-import { target } from "../network.js";
+import { target, validMirrorPath } from "../mirrors.js";
 
 const dev = {
   port: "xiaomi-daisy",
@@ -103,4 +103,22 @@ test("Relay only accepts named distribution mirrors on web ports", () => {
   ])
     assert.equal(target(addr), null);
   assert.equal(target("genmirror.peacockos.org:443").port, 443);
+});
+
+test("Both hosts restrict mirror fetches to channel and blueprint paths", () => {
+  for (const path of [
+    "/edge/devices.toml.sig",
+    "/edge/images/prp/xiaomi-daisy/0.0.48-1/prp-xiaomi-daisy-recovery.img",
+    "/blueprints/edge/index.toml",
+  ]) {
+    assert.ok(validMirrorPath(path));
+  }
+  for (const path of [
+    "/edge/../",
+    "//other.host/edge/",
+    "/edge/%2e%2e/",
+    "/native/index.toml",
+  ]) {
+    assert.equal(validMirrorPath(path), false);
+  }
 });

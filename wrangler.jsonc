@@ -1,0 +1,19 @@
+{
+  "name": "installer-web",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-19",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "install.peacockos.org", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "run_worker_first": ["/mirror/*", "/relay"],
+  },
+  "ratelimits": [
+    {
+      "name": "RELAY_LIMIT",
+      "namespace_id": "894152",
+      "simple": { "limit": 240, "period": 10 },
+    },
+  ],
+}

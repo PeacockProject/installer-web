@@ -10,7 +10,8 @@ import assert from "node:assert/strict";
 
 server.listen(0, "127.0.0.1");
 await once(server, "listening");
-const base = "http://127.0.0.1:" + server.address().port;
+const base =
+  process.env.INSTALLER_URL ?? "http://127.0.0.1:" + server.address().port;
 const temp = mkdtempSync(tmpdir() + "/installer-web-");
 execFileSync("go", ["build", "-o", temp + "/phone", "./tests/phone"]);
 const phone = spawn(temp + "/phone");

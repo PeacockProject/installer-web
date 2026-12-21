@@ -4,3 +4,7 @@ dist
 public/installer.wasm
 src/wasm_exec.js
 *.local
+
+.wrangler
+.dev.vars*
+.env*

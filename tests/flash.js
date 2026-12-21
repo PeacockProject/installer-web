@@ -85,7 +85,9 @@ try {
       value: Object.assign(usb, { requestDevice: async () => device }),
     });
   });
-  await page.goto("http://127.0.0.1:" + server.address().port);
+  await page.goto(
+    process.env.INSTALLER_URL ?? "http://127.0.0.1:" + server.address().port,
+  );
   for (const [action, result] of [
     ["Flash MinKernel", "MinKernel flashed"],
     ["Install PRP recovery", "PRP recovery flashed"],

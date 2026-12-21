@@ -29,9 +29,23 @@ Use a USB data cable. Close desktop ADB, fastboot and other apps claiming the sa
 3. Select PRP recovery to choose the flavor and disk. The final install action erases the selected target. Keep the tab open and the phone plugged in until installation finishes.
 4. Restart and select the phone in first boot. Compare the displayed fingerprint with the phone before entering its six-digit PIN. Follow the phone-owned pages and wait for configuration to finish.
 
-WebUSB recovery requires [PRP 0.0.48](https://github.com/PeacockProject/PRP/commit/c1f246e) or later with FunctionFS enabled. First boot needs [peacock-netdbg 0.1.2 and peacock-oobe 0.3.2](https://github.com/PeacockProject/peacock-ports/commit/e94ead3) or later. Rebuild, sign and publish the updated packages and recovery images on genmirror before rolling out browser support. Older builds and RNDIS-only kernels can still use the on-device UI. Samsung Heimdall and emulator recipes are outside the fastboot path.
+WebUSB recovery requires [PRP 0.0.48](https://github.com/PeacockProject/PRP/commit/c1f246e) or later with FunctionFS enabled. First boot needs [peacock-netdbg 0.1.2 and peacock-oobe 0.3.2](https://github.com/PeacockProject/peacock-ports/commit/e94ead3) or later. These versions are published on genmirror’s edge channel. Older builds and RNDIS-only kernels can still use the on-device UI. Samsung Heimdall and emulator recipes are outside the fastboot path.
 
-## Deploy
+## Deploy with Wrangler
+
+Use Wrangler 4 and a Cloudflare account with access to the peacockos.org zone.
+
+```sh
+npm ci
+wrangler whoami
+npm run deploy
+```
+
+The deploy script builds and deploys the Worker and static assets on install.peacockos.org. The Worker streams signed downloads through /mirror and connects the USB download relay to approved hosts over outbound TCP. The relay limits new connections to 240 per ten seconds per client IP at the edge. The node server and Worker share the same mirror rules in mirrors.js.
+
+Run `npm run test:relay` to check the deployed WebSocket relay with an HTTPS catalog request. To run the browser tests against production with simulated USB, set INSTALLER_URL=https://install.peacockos.org before running the test commands below.
+
+## Self-host with Docker
 
 Point install.peacockos.org at the host and allow inbound TCP ports 80 and 443. Start the production services with
 
@@ -41,7 +55,7 @@ docker compose up -d --build
 
 Caddy provisions TLS and forwards HTTP and WebSocket requests to the Node service. Persist the certificates volume. With an existing HTTPS reverse proxy, use the Node service alone and forward all paths including WebSocket upgrades. Set ORIGIN to the exact public origin if it differs from https://install.peacockos.org. The Node process defaults to loopback port 8080 outside Docker.
 
-The server needs outbound HTTPS to genmirror.peacockos.org and web access to the distribution mirrors listed in network.js. The /mirror endpoint serves only channel and blueprint paths. The /relay endpoint accepts WebSocket upgrades from the configured origin for approved host and port pairs. It carries package traffic, including HTTPS tunnels from the phone. Use per-client connection and bandwidth limits at the edge. Origin checks alone do not authenticate clients. Add new mirror or redirect hosts to the allowlist after review.
+The server needs outbound HTTPS to genmirror.peacockos.org and web access to the distribution mirrors listed in mirrors.js. The /mirror endpoint serves only channel and blueprint paths. The /relay endpoint accepts WebSocket upgrades from the configured origin for approved host and port pairs. It carries package traffic, including HTTPS tunnels from the phone. Use per-client connection and bandwidth limits at the edge. Origin checks alone do not authenticate clients. Add new mirror or redirect hosts to the allowlist after review.
 
 ## Protocol
 

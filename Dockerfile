@@ -20,7 +20,7 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 COPY --from=frontend /app/node_modules node_modules
 COPY --from=frontend /app/dist dist
-COPY network.js server.js package.json ./
+COPY network.js mirrors.js server.js package.json ./
 ENV HOST=0.0.0.0 PORT=8080
 USER node
 EXPOSE 8080

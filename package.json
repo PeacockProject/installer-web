@@ -12,7 +12,9 @@
     "prebuild": "sh build.sh",
     "start": "node server.js",
     "test:browser": "node tests/browser.js",
-    "test:mirror": "node tests/flash.js"
+    "test:mirror": "node tests/flash.js",
+    "deploy": "npm run build && wrangler deploy",
+    "test:relay": "node tests/relay.js"
   },
   "dependencies": {
     "@lottiefiles/dotlottie-web": "^0.84.0",
