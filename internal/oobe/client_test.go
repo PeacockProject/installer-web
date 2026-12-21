@@ -1,7 +1,11 @@
 package oobe
 
 import (
+	"bufio"
 	"context"
+	"fmt"
+	"net"
+	"time"
 
 	"testing"
 )
@@ -21,5 +25,46 @@ func TestActionMustMatchPhonePrompt(t *testing.T) {
 	}
 	if err := c.Answer(4, "next", []string{"a"}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFinishRequiresWriteAndExpectedClosure(t *testing.T) {
+	const page = `{"page":{"revision":2,"action":"finish"}}`
+	for _, tc := range []struct {
+		name       string
+		writeFails bool
+		last       string
+		ok         bool
+	}{
+		{"already disconnected", true, "", false},
+		{"immediate close", false, "", true},
+		{"last update", false, page, true},
+		{"changed page", false, `{"page":{"revision":3,"action":"retry"}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			app, phone := net.Pipe()
+			defer phone.Close()
+			c := &Client{ctx: ctx, cancel: cancel, send: make(chan answer, 1), page: &Page{Revision: 2, Action: "finish"}}
+			r := bufio.NewScanner(app)
+			go func() {
+				defer phone.Close()
+				fmt.Fprintln(phone, page)
+				if tc.writeFails {
+					return
+				}
+				if bufio.NewScanner(phone).Scan() && tc.last != "" {
+					fmt.Fprintln(phone, tc.last)
+				}
+			}()
+			if !r.Scan() {
+				t.Fatal("missing initial page")
+			}
+			go c.run(app, r)
+			if err := c.Answer(2, "finish", nil); (err == nil) != tc.ok {
+				t.Fatalf("finish returned %v", err)
+			}
+		})
 	}
 }

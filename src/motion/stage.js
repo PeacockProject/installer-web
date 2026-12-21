@@ -19,6 +19,7 @@ export function hubStage(state, minkernel, flash, install, setup, booting) {
         return "flash";
     }
   }
+  if (state === "complete") return "success";
   if (state === "oobe") return setup || "oobe";
   if (state === "prp") return install || "prp";
   // The USB watcher can still report MinKernel while recovery starts.

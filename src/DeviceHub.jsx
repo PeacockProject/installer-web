@@ -71,6 +71,7 @@ const STATE_UI = {
   adb_unauthorized: { label: "Allow debugging", tone: "warn" },
   adb: { label: "Connected", tone: "ok" },
   fastboot: { label: "Fastboot", tone: "ok" },
+  complete: { label: "Complete", tone: "ok" },
   oobe: { label: "First boot", tone: "ok" },
   prp: { label: "Recovery detected", tone: "none" },
 };
@@ -342,13 +343,13 @@ export default function DeviceHub({ appClass }) {
     (!flash.done || ["oobe", "prp"].includes(stateName));
   React.useLayoutEffect(() => { window.scrollTo(0, 0); }, [stateName, showDevice]);
 
-  const singleTask = !showDevice || stateName === "none" || stateName === "oobe" ||
+  const singleTask = !showDevice || stateName === "none" || stateName === "complete" || stateName === "oobe" ||
     (["adb", "fastboot"].includes(stateName) && !minkernel && st.unlock !== "locked" &&
       matchedDev && matchedDev.flashMethod !== "qemu" && !flash.done);
   let title = deviceLoaded ? "Connect your phone" : "Checking USB devices";
   if (minkernel) {
     title = matchedDev?.name || "MinKernel";
-  } else if (stateName === "oobe") {
+  } else if (stateName === "oobe" || stateName === "complete") {
     title = "PeacockOS setup";
   } else if (stateName === "prp") {
     title = recovery?.name || st.prp?.name || matchedDev?.name || st.model || st.codename || "PRP recovery";
@@ -370,6 +371,16 @@ export default function DeviceHub({ appClass }) {
       <section className="section">
         <div className="wait-box">
           <WaitingIndicator label="Detecting connected devices" />
+        </div>
+      </section>
+    );
+  } else if (stateName === "complete") {
+    viewBody = (
+      <section className="section" role="status">
+        <h2 className="section-title">PeacockOS is ready</h2>
+        <p className="prose">Setup is complete. You can unplug your phone and close this tab.</p>
+        <div className="actions">
+          <Btn variant="secondary" disabled={checking} onClick={refreshDevice}>Set up another phone</Btn>
         </div>
       </section>
     );

@@ -56,6 +56,7 @@ type answer struct {
 	Action   string
 	Values   []string
 	Clock    int64
+	finished chan struct{}
 }
 
 type Client struct {
@@ -170,9 +171,28 @@ func (c *Client) Answer(rev uint64, action string, values []string) error {
 			return errors.New("use a single line of at most 255 bytes per answer")
 		}
 	}
+	q := answer{Revision: rev, Action: action, Values: values, Clock: time.Now().Unix()}
+	if action == "finish" {
+		q.finished = make(chan struct{})
+	}
 	select {
-	case c.send <- answer{rev, action, values, time.Now().Unix()}:
-		return nil
+	case c.send <- q:
+		if q.finished == nil {
+			return nil
+		}
+		// The wizard exits on finish. Wait for the control connection to
+		// close after writing the reply, rather than treating enqueue as delivery.
+		select {
+		case <-c.ctx.Done():
+			select {
+			case <-q.finished:
+				return nil
+			default:
+				return errors.New("couldn’t confirm setup completed. Check your phone")
+			}
+		case <-time.After(10 * time.Second):
+			return errors.New("setup is still open. Check your phone before trying again")
+		}
 	default:
 		return errors.New("waiting for the previous reply")
 	}
@@ -221,6 +241,21 @@ func (c *Client) run(conn net.Conn, r *bufio.Scanner) {
 		if err := enc.Encode(q); err != nil {
 			if c.ctx.Err() == nil {
 				log.Printf("OOBE control send (%s): %v", q.Action, err)
+			}
+			return
+		}
+		if q.finished != nil {
+			// oobed may send its last page before the wizard exits. Don't
+			// race shutdown with another poll. The read deadline still applies.
+			for r.Scan() {
+				var last frame
+				if json.Unmarshal(r.Bytes(), &last) != nil || (last.Page != nil &&
+					(last.Page.Error != "" || last.Page.Action != "finish" || last.Page.Revision != q.Revision)) {
+					return
+				}
+			}
+			if r.Err() == nil && c.ctx.Err() == nil {
+				close(q.finished)
 			}
 			return
 		}

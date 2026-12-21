@@ -57,10 +57,17 @@ func setup(c net.Conn, cfg *tls.Config) {
 	if in.Decode(&pin) != nil || pin["pin"] != "123456" {
 		return
 	}
-	for {
-		fmt.Fprintln(s, `{"Page":{"revision":1,"title":"Progress","description":"Choose a desktop","fields":[],"progress":50}}`)
-		var v any
-		if in.Decode(&v) != nil {
+	for i := 0; ; i++ {
+		if i < 7 {
+			fmt.Fprintln(s, `{"Page":{"revision":1,"title":"Progress","description":"Choose a desktop","fields":[],"progress":50}}`)
+		} else {
+			fmt.Fprintln(s, `{"Page":{"revision":2,"title":"All done","fields":[],"progress":-1,"action":"finish","label":"Start PeacockOS"}}`)
+		}
+		var q struct {
+			Action   string
+			Revision int
+		}
+		if in.Decode(&q) != nil || (i >= 7 && q.Action == "finish" && q.Revision == 2) {
 			return
 		}
 	}

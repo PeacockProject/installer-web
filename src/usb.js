@@ -63,7 +63,7 @@ function publish(next) {
   emit("device:state", state);
   return state;
 }
-function reset() {
+function reset(next = { state: "none" }) {
   clearInterval(keepalive);
   keepalive = null;
   mux?.stop();
@@ -73,7 +73,14 @@ function reset() {
       () => {},
     );
   mux = adb = fastboot = device = null;
-  publish({ state: "none" });
+  publish(next);
+}
+export async function finishSetup(revision, values) {
+  const phone = device;
+  await invoke("OOBEAnswer", revision, "finish", values);
+  if (device && phone !== device) return;
+  reset({ state: "complete" });
+  await phone?.close().catch(() => {});
 }
 navigator.usb?.addEventListener("disconnect", (e) => {
   if (device === e.device) reset();

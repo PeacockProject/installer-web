@@ -54,5 +54,9 @@ func (a *App) OOBEAnswer(revision uint64, action string, values []string) error 
 	if a.oobeClient == nil {
 		return errors.New("pair the phone first")
 	}
-	return a.oobeClient.Answer(revision, action, values)
+	err := a.oobeClient.Answer(revision, action, values)
+	if err == nil && action == "finish" {
+		a.oobeClient = nil
+	}
+	return err
 }

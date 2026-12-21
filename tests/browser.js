@@ -81,7 +81,9 @@ try {
         configuration: cfg,
         configurations: [cfg],
         open: async () => {},
-        close: async () => {},
+        close: async () => {
+          navigator.usb.dispatchEvent(Object.assign(new Event("disconnect"), { device: d }));
+        },
         claimInterface: async () => {},
         async transferOut(n, b) {
           await window.send(Array.from(b));
@@ -120,10 +122,15 @@ try {
         await page
           .getByText("Installing your desktop", { exact: true })
           .waitFor();
+        await page.getByRole("button", { name: "Start PeacockOS" }).click();
+        await page.getByRole("heading", { name: "PeacockOS is ready" }).waitFor();
+        assert.equal(await page.getByText(/Pair again|Couldn’t reach setup/).count(), 0);
+        assert.equal(await page.evaluate(() =>
+          window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), true);
       }
       assert.deepEqual(errors, []);
       console.log(
-        protocol === 1 ? "SSH recovery connected" : "TLS setup paired",
+        protocol === 1 ? "SSH recovery connected" : "TLS setup paired and completed",
       );
     } catch (e) {
       console.error(await page.locator("body").innerText());

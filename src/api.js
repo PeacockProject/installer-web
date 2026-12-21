@@ -1,6 +1,7 @@
 import { devices, flavors } from "./mirror.js";
 import {
   check,
+  finishSetup,
   current,
   start,
   cancel,
@@ -154,4 +155,4 @@ export const OOBEConnect = (code) => callApp("OOBEConnect", code);
 export const OOBEDisconnect = () => callApp("OOBEDisconnect");
 export const OOBEPage = () => callApp("OOBEPage");
 export const OOBEAnswer = (revision, action, values) =>
-  callApp("OOBEAnswer", revision, action, values);
+  action === "finish" ? finishSetup(revision, values) : callApp("OOBEAnswer", revision, action, values);
