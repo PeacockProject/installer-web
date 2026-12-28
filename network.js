@@ -1,3 +1,4 @@
+import { kaliHTTP, serveKali } from "./kali.js";
 import { connect } from "node:net";
 import { Readable } from "node:stream";
 import { WebSocketServer, createWebSocketStream } from "ws";
@@ -22,6 +23,13 @@ export function installRelay(server, development = false) {
     active++;
     socket.once("close", () => active--);
     socket.on("error", () => socket.destroy());
+    if (kaliHTTP(addr)) {
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        ws.binaryType = "arraybuffer";
+        serveKali(ws);
+      });
+      return;
+    }
     const remote = connect(addr);
     remote.setTimeout(90000, () => remote.destroy());
     socket.once("close", () => remote.destroy());

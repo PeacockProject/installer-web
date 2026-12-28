@@ -1,3 +1,4 @@
+import { kaliHTTP, serveKali } from "./kali.js";
 import { connect } from "cloudflare:sockets";
 import { target, validMirrorPath } from "./mirrors.js";
 
@@ -36,6 +37,13 @@ async function relay(request, url, env) {
     key: request.headers.get("CF-Connecting-IP") || "local",
   });
   if (!success) return new Response(null, { status: 429 });
+  if (kaliHTTP(addr)) {
+    const [client, ws] = Object.values(new WebSocketPair());
+    ws.binaryType = "arraybuffer";
+    ws.accept();
+    serveKali(ws);
+    return new Response(null, { status: 101, webSocket: client });
+  }
   const tcp = connect({ hostname: addr.host, port: addr.port });
   tcp.closed.catch(() => {});
   await tcp.opened;

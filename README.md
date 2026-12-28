@@ -45,6 +45,14 @@ The deploy script builds and deploys the Worker and static assets on install.pea
 
 Run `npm run test:relay` to check the deployed WebSocket relay with an HTTPS catalog request. To run the browser tests against production with simulated USB, set INSTALLER_URL=https://install.peacockos.org before running the test commands below.
 
+## WebUSB package downloads
+
+The phone sends package requests over USB to the browser. The browser opens a WebSocket to `/relay` for each destination. The Worker or self-hosted Node server makes the upstream connection, so the package mirror sees the relay's IP. The desktop GUI uses its own network connection.
+
+Both servers check exact hostnames and web ports in `mirrors.js`. The list includes the seven first-boot flavors, Fedora metalinks and selected regional mirrors. Redirects can change with location and time. If a package fails, check the browser Network panel for a rejected `/relay?target=...` handshake. Verify the hostname against the distribution's published mirror list before adding it and a test in `src/mirrors.test.js`.
+
+For Kali's default plain HTTP source, `kali.js` fetches metadata and packages from [Kali's HTTPS archive](https://kali.download/kali/) to avoid geographic redirects and [Workers TCP restrictions](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/). It accepts GET and HEAD under `/kali/dists/` and `/kali/pool/`, preserves conditional and range requests, and closes each response. APT still checks repository signatures. HTTPS tunnels remain end-to-end and subject to the relay's TCP limits.
+
 ## Self-host with Docker
 
 Point install.peacockos.org at the host and allow inbound TCP ports 80 and 443. Start the production services with
