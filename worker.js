@@ -1,3 +1,4 @@
+import { packageResponse } from "./packages.js";
 import { kaliHTTP, serveKali } from "./kali.js";
 import { connect } from "cloudflare:sockets";
 import { target, validMirrorPath } from "./mirrors.js";
@@ -94,6 +95,21 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      if (url.pathname.startsWith("/packages/")) {
+        const site = request.headers.get("Sec-Fetch-Site");
+        if ((site && site !== "same-origin") || url.search)
+          return new Response(null, { status: 403 });
+        const { success } = await env.RELAY_LIMIT.limit({
+          key: request.headers.get("CF-Connecting-IP") || "local",
+        });
+        if (!success) return new Response(null, { status: 429 });
+        return await packageResponse(
+          url.pathname,
+          request.method,
+          request.headers,
+          request.signal,
+        );
+      }
       if (url.pathname === "/relay") return await relay(request, url, env);
       if (url.pathname.startsWith("/mirror/"))
         return await mirror(url.pathname.slice(7), request);

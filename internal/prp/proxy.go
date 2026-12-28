@@ -22,6 +22,7 @@ var (
 
 // The phone uses HTTP proxy framing on authenticated SSH or TLS streams.
 type ProxyServer struct {
+	ctx  context.Context
 	dial func(network, addr string) (net.Conn, error)
 }
 
@@ -92,6 +93,29 @@ func (p *ProxyServer) handleHTTP(client net.Conn, br *bufio.Reader, method, targ
 	if u.Hostname() == "" {
 		writeProxyError(client, http.StatusBadRequest, "Missing host")
 		return
+	}
+	// Only plain HTTP has a visible URL. CONNECT remains an opaque tunnel.
+	if OpenPackage != nil && (method == "GET" || method == "HEAD") && u.User == nil &&
+		(u.Port() == "" || u.Port() == "80") {
+		fields := map[string]any{}
+		for _, name := range []string{"Range", "If-Range", "If-Modified-Since", "If-None-Match"} {
+			if v := headerValue(headers, name); v != "" {
+				fields[name] = v
+			}
+		}
+		download, err := OpenPackage(p.ctx, method, u.String(), fields)
+		if err != nil {
+			writeProxyError(client, http.StatusBadGateway, "Package mirror unavailable")
+			return
+		}
+		if download != nil {
+			defer download.Close()
+			_ = client.SetReadDeadline(time.Time{})
+			// One response per connection. The browser supplies the status,
+			// validators and Connection: close before the first body chunk.
+			_, _ = io.Copy(client, download)
+			return
+		}
 	}
 	port := u.Port()
 	if port == "" {
@@ -187,10 +211,13 @@ func tunnel(client net.Conn, reader io.Reader, upstream net.Conn) {
 	<-done
 }
 
+// OpenPackage returns nil for URLs outside the browser download routes.
+var OpenPackage func(context.Context, string, string, map[string]any) (io.ReadCloser, error)
+
 // DialStream routes web requests through the installer mirror relay.
 var DialStream func(context.Context, string, string) (net.Conn, error)
 
 func ServeInternet(ctx context.Context, stream net.Conn) {
-	p := ProxyServer{dial: func(_, addr string) (net.Conn, error) { return DialStream(ctx, "relay", addr) }}
+	p := ProxyServer{ctx: ctx, dial: func(_, addr string) (net.Conn, error) { return DialStream(ctx, "relay", addr) }}
 	p.handle(stream)
 }

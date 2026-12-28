@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"github.com/PeacockProject/installer-web/internal/oobe"
 	"github.com/PeacockProject/installer-web/internal/prp"
+	"io"
 	"net"
 	"reflect"
 	"strings"
@@ -50,6 +51,41 @@ func await(p js.Value) (js.Value, error) {
 	r := <-ch
 	return r.v, r.err
 }
+
+// Pull from the browser only as fast as the phone accepts data.
+func openPackage(ctx context.Context, method, url string, fields map[string]any) (io.ReadCloser, error) {
+	if js.Global().Get("peacockPackage").IsUndefined() {
+		return nil, nil
+	}
+	s, err := await(js.Global().Call("peacockPackage", method, url, fields))
+	if err != nil || s.IsNull() {
+		return nil, err
+	}
+	r, w := io.Pipe()
+	go func() {
+		defer w.Close()
+		defer s.Call("close")
+		stop := context.AfterFunc(ctx, func() { r.CloseWithError(ctx.Err()); s.Call("close") })
+		defer stop()
+		for {
+			msg, err := await(s.Call("read"))
+			if err != nil {
+				w.CloseWithError(err)
+				return
+			}
+			if msg.IsNull() {
+				return
+			}
+			data := make([]byte, msg.Get("byteLength").Int())
+			js.CopyBytesToGo(data, msg)
+			if _, err = w.Write(data); err != nil {
+				return
+			}
+		}
+	}()
+	return r, nil
+}
+
 func dial(ctx context.Context, network, addr string) (net.Conn, error) {
 	s, err := await(js.Global().Call("peacockOpen", network, addr))
 	if err != nil {
@@ -123,6 +159,7 @@ func (a *App) call(name, params string) (any, error) {
 func main() {
 	a := &App{prompts: make(map[string]chan prp.PromptAnswer)}
 	prp.DialStream = dial
+	prp.OpenPackage = openPackage
 	js.Global().Set("peacockCall", js.FuncOf(func(_ js.Value, args []js.Value) any {
 		go func() {
 			v, e := a.call(args[0].String(), args[1].String())

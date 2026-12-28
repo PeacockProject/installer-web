@@ -7,7 +7,7 @@
   "routes": [{ "pattern": "install.peacockos.org", "custom_domain": true }],
   "assets": {
     "directory": "./dist",
-    "run_worker_first": ["/mirror/*", "/relay"],
+    "run_worker_first": ["/mirror/*", "/packages/*", "/relay"],
   },
   "ratelimits": [
     {

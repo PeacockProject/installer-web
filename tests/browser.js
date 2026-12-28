@@ -14,7 +14,9 @@ const base =
   process.env.INSTALLER_URL ?? "http://127.0.0.1:" + server.address().port;
 const temp = mkdtempSync(tmpdir() + "/installer-web-");
 execFileSync("go", ["build", "-o", temp + "/phone", "./tests/phone"]);
-const phone = spawn(temp + "/phone");
+const phone = spawn(temp + "/phone", [], {
+  stdio: ["ignore", "pipe", "inherit"],
+});
 const ports = JSON.parse((await once(phone.stdout, "data"))[0].toString());
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
@@ -82,7 +84,9 @@ try {
         configurations: [cfg],
         open: async () => {},
         close: async () => {
-          navigator.usb.dispatchEvent(Object.assign(new Event("disconnect"), { device: d }));
+          navigator.usb.dispatchEvent(
+            Object.assign(new Event("disconnect"), { device: d }),
+          );
         },
         claimInterface: async () => {},
         async transferOut(n, b) {
@@ -101,6 +105,22 @@ try {
     }, protocol);
     page.setDefaultTimeout(12000);
     try {
+      if (protocol === 2) {
+        await page.route("https://kali.download/kali/pool/test.deb", (route) =>
+          route.abort(),
+        );
+        await page.route(
+          "**/packages/http.kali.org/kali/pool/test.deb",
+          (route) => {
+            assert.equal(route.request().headers().range, "bytes=4096-");
+            return route.fulfill({
+              status: 206,
+              headers: { "Content-Range": "bytes 4096-2101247/2101248" },
+              body: Buffer.alloc(2 ** 21, Buffer.from([0, 255])),
+            });
+          },
+        );
+      }
       await page.goto(base);
       await page.getByText("Select phone", { exact: true }).click();
       if (protocol === 1) {
@@ -109,7 +129,10 @@ try {
           .getByRole("heading", { name: "Browser test phone" })
           .waitFor();
       } else {
-        const retry = page.getByRole("button", { name: "Try again", exact: true });
+        const retry = page.getByRole("button", {
+          name: "Try again",
+          exact: true,
+        });
         await retry.waitFor();
         assert.equal(await page.locator("input[name=code]").count(), 0);
         refuseSetup = false;
@@ -117,20 +140,36 @@ try {
         await page.locator("input[name=code]").fill("123456");
         await page.getByText("Pair phone", { exact: true }).click();
         await page
+          .getByRole("button", { name: "Share internet over USB" })
+          .click();
+        await page
           .getByText("Configuring your device", { exact: true })
           .waitFor();
         await page
           .getByText("Installing your desktop", { exact: true })
           .waitFor();
         await page.getByRole("button", { name: "Start PeacockOS" }).click();
-        await page.getByRole("heading", { name: "PeacockOS is ready" }).waitFor();
-        assert.equal(await page.getByText(/Pair again|Couldn’t reach setup/).count(), 0);
-        assert.equal(await page.evaluate(() =>
-          window.dispatchEvent(new Event("beforeunload", { cancelable: true }))), true);
+        await page
+          .getByRole("heading", { name: "PeacockOS is ready" })
+          .waitFor();
+        assert.equal(
+          await page.getByText(/Pair again|Couldn’t reach setup/).count(),
+          0,
+        );
+        assert.equal(
+          await page.evaluate(() =>
+            window.dispatchEvent(
+              new Event("beforeunload", { cancelable: true }),
+            ),
+          ),
+          true,
+        );
       }
       assert.deepEqual(errors, []);
       console.log(
-        protocol === 1 ? "SSH recovery connected" : "TLS setup paired and completed",
+        protocol === 1
+          ? "SSH recovery connected"
+          : "TLS setup paired and completed",
       );
     } catch (e) {
       console.error(await page.locator("body").innerText());

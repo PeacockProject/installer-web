@@ -2,6 +2,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
@@ -9,8 +11,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"golang.org/x/crypto/ssh"
+	"io"
 	"math/big"
 	"net"
+	"net/http"
+	"sync/atomic"
 	"time"
 )
 
@@ -47,6 +52,26 @@ func main() {
 	fmt.Println(string(b))
 	select {}
 }
+
+const ticket = "0123456789abcdef0123456789abcdef"
+
+var downloaded atomic.Bool
+
+func packageTunnel(s net.Conn) {
+	s.SetDeadline(time.Now().Add(20 * time.Second))
+	fmt.Fprint(s, "GET http://http.kali.org/kali/pool/test.deb HTTP/1.1\r\nHost: http.kali.org\r\nRange: bytes=4096-\r\n\r\n")
+	res, err := http.ReadResponse(bufio.NewReader(s), nil)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil || res.StatusCode != 206 || res.Header.Get("Content-Range") != "bytes 4096-2101247/2101248" || !bytes.Equal(data, bytes.Repeat([]byte{0x00, 0xff}, 1<<20)) {
+		panic(fmt.Sprintf("package response %s, %d bytes, %v", res.Status, len(data), err))
+	}
+	downloaded.Store(true)
+}
+
 func setup(c net.Conn, cfg *tls.Config) {
 	defer c.Close()
 	fmt.Fprint(c, "Peacock-OOBE/1\n")
@@ -54,12 +79,22 @@ func setup(c net.Conn, cfg *tls.Config) {
 	defer s.Close()
 	in := json.NewDecoder(s)
 	var pin map[string]string
-	if in.Decode(&pin) != nil || pin["pin"] != "123456" {
+	if in.Decode(&pin) != nil {
 		return
 	}
-	for i := 0; ; i++ {
-		if i < 7 {
-			fmt.Fprintln(s, `{"Page":{"revision":1,"title":"Progress","description":"Choose a desktop","fields":[],"progress":50}}`)
+	if pin["tunnel"] == ticket {
+		packageTunnel(s)
+		return
+	}
+	if pin["pin"] != "123456" {
+		return
+	}
+	sharing := false
+	for {
+		if !sharing {
+			fmt.Fprintln(s, `{"Page":{"revision":1,"title":"Network","internet":true,"progress":-1}}`)
+		} else if !downloaded.Load() {
+			fmt.Fprintln(s, `{"Tunnels":["`+ticket+`"],"Page":{"revision":1,"title":"Progress","description":"Choose a desktop","fields":[],"progress":50}}`)
 		} else {
 			fmt.Fprintln(s, `{"Page":{"revision":2,"title":"All done","fields":[],"progress":-1,"action":"finish","label":"Start PeacockOS"}}`)
 		}
@@ -67,8 +102,11 @@ func setup(c net.Conn, cfg *tls.Config) {
 			Action   string
 			Revision int
 		}
-		if in.Decode(&q) != nil || (i >= 7 && q.Action == "finish" && q.Revision == 2) {
+		if in.Decode(&q) != nil || (downloaded.Load() && q.Action == "finish" && q.Revision == 2) {
 			return
+		}
+		if q.Action == "internet" {
+			sharing = true
 		}
 	}
 }

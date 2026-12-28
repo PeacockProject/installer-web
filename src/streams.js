@@ -1,3 +1,4 @@
+import {openPackage} from "./packages.js";
 // Peacock stream protocol v1. A short last packet delimits each transfer, even at full speed.
 export function packet(id, op, data = new Uint8Array()) {
   if (data.length > 16376) throw Error("Oversized USB frame");
@@ -145,6 +146,7 @@ export async function attach(usb, mode) {
   let key;
   globalThis.peacockPin = (pin) => (key ??= pin) === pin;
   globalThis.usbMode = mode;
+  globalThis.peacockPackage = openPackage;
   globalThis.peacockOpen = async (network, addr) => {
     if (network === "relay") return relay(addr);
     if (addr !== (mode === "prp" ? "172.16.42.1:22" : "172.16.42.1:4242"))

@@ -146,7 +146,7 @@ export default function OobeSetup({ onStage }) {
         {page?.progress >= 0 && <progress style={{ width: "100%" }} max="100" value={page.progress} />}
         {page?.internet && (
           <div className="side-box">
-            <span>Share access to the PeacockOS mirror relay to download setup files.</span>
+            <span>Your browser will download setup files from package mirrors or through the PeacockOS relay.</span>
             <Btn disabled={busy} onClick={() => reply("internet")}>Share internet over USB</Btn>
           </div>
         )}

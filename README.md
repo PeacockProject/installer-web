@@ -47,11 +47,11 @@ Run `npm run test:relay` to check the deployed WebSocket relay with an HTTPS cat
 
 ## WebUSB package downloads
 
-The phone sends package requests over USB to the browser. The browser opens a WebSocket to `/relay` for each destination. The Worker or self-hosted Node server makes the upstream connection, so the package mirror sees the relay's IP. The desktop GUI uses its own network connection.
+The browser receives package requests through the paired OOBE or recovery tunnel. For HTTP GET and HEAD requests matching the fixed archive paths in `packages.js`, it tries the HTTPS mirror directly without credentials. If CORS blocks access, the browser uses the same-origin `/packages/<host>/<path>` endpoint. The server passes through the upstream response stream, keeping large downloads out of the WebSocket relay. Both paths support range requests and conditional downloads. Package signature verification stays on the phone.
 
-Both servers check exact hostnames and web ports in `mirrors.js`. The list includes the seven first-boot flavors, Fedora metalinks and selected regional mirrors. Redirects can change with location and time. If a package fails, check the browser Network panel for a rejected `/relay?target=...` handshake. Verify the hostname against the distribution's published mirror list before adding it and a test in `src/mirrors.test.js`.
+Kali HTTP requests use `kali.download`. The browser remembers failed direct attempts for the page lifetime. Keep the allowed HTTPS origins in `public/_headers` and `server.js` in sync with the host mappings. The package endpoint rejects redirects and only forwards range and cache validators.
 
-For Kali's default plain HTTP source, `kali.js` fetches metadata and packages from [Kali's HTTPS archive](https://kali.download/kali/) to avoid geographic redirects and [Workers TCP restrictions](https://developers.cloudflare.com/workers/runtime-apis/tcp-sockets/). It accepts GET and HEAD under `/kali/dists/` and `/kali/pool/`, preserves conditional and range requests, and closes each response. APT still checks repository signatures. HTTPS tunnels remain end-to-end and subject to the relay's TCP limits.
+HTTPS CONNECT tunnels and other unmatched requests still use `/relay`. These are subject to the Worker CPU budget and the exact mirror list in `mirrors.js`. A distribution configured with HTTPS sources may therefore still fail on large transfers. The desktop GUI uses the computer's own network connection.
 
 ## Self-host with Docker
 

@@ -1,3 +1,4 @@
+import { packageResponse } from "./packages.js";
 import { kaliHTTP, serveKali } from "./kali.js";
 import { connect } from "node:net";
 import { Readable } from "node:stream";
@@ -46,6 +47,31 @@ export function installRelay(server, development = false) {
   });
 }
 export async function mirror(req, res, next) {
+  if (req.url.startsWith("/packages/")) {
+    const site = req.headers["sec-fetch-site"];
+    if (site && site !== "same-origin") {
+      res.writeHead(403).end();
+      return;
+    }
+    const abort = new AbortController();
+    res.on("close", () => abort.abort());
+    try {
+      const r = await packageResponse(
+        req.url,
+        req.method,
+        new Headers(req.headers),
+        abort.signal,
+      );
+      res.writeHead(r.status, Object.fromEntries(r.headers));
+      if (!r.body) return res.end();
+      Readable.fromWeb(r.body)
+        .on("error", () => res.destroy())
+        .pipe(res);
+    } catch {
+      res.writeHead(502).end();
+    }
+    return;
+  }
   if (!req.url.startsWith("/mirror/")) return next();
   const path = req.url.slice(7);
   if (req.method !== "GET" || !validMirrorPath(path)) {
