@@ -13,8 +13,9 @@ await once(server, "listening");
 const base =
   process.env.INSTALLER_URL ?? "http://127.0.0.1:" + server.address().port;
 const temp = mkdtempSync(tmpdir() + "/installer-web-");
-execFileSync("go", ["build", "-o", temp + "/phone", "./tests/phone"]);
-const phone = spawn(temp + "/phone", [], {
+const binary = temp + (process.platform === "win32" ? "/phone.exe" : "/phone");
+execFileSync("go", ["build", "-o", binary, "./tests/phone"]);
+const phone = spawn(binary, [], {
   stdio: ["ignore", "pipe", "inherit"],
 });
 const ports = JSON.parse((await once(phone.stdout, "data"))[0].toString());
@@ -78,17 +79,24 @@ try {
       }).getReader();
       window.incoming = (b) =>
         stream.enqueue(new DataView(Uint8Array.from(b).buffer));
+      let stalled = true;
       const d = {
         serialNumber: "test",
         configuration: cfg,
         configurations: [cfg],
         open: async () => {},
         close: async () => {
+          if (stalled) {
+            stalled = false;
+            return new Promise(() => {});
+          }
           navigator.usb.dispatchEvent(
             Object.assign(new Event("disconnect"), { device: d }),
           );
         },
-        claimInterface: async () => {},
+        claimInterface: async () => {
+          if (stalled) return new Promise(() => {});
+        },
         async transferOut(n, b) {
           await window.send(Array.from(b));
           return { status: "ok", bytesWritten: b.length };
@@ -122,6 +130,11 @@ try {
         );
       }
       await page.goto(base);
+      await page.getByText("Select phone", { exact: true }).click();
+      await page
+        .locator(".check-result")
+        .filter({ hasText: "WinUSB" })
+        .waitFor();
       await page.getByText("Select phone", { exact: true }).click();
       if (protocol === 1) {
         await page.getByText("Recovery connected", { exact: true }).waitFor();

@@ -24,6 +24,8 @@ Use the exact origin above for local relay testing. The build compiles Go to Web
 
 Use a USB data cable. Close desktop ADB, fastboot and other apps claiming the same USB interface. Linux may need udev permissions. Windows needs an appropriate USB driver for the vendor interface. Each mode can have a different USB identity, so select the phone again when prompted.
 
+If recovery or first boot times out on Windows, open Device Manager and choose **View → Devices by connection**. Under the phone's composite USB device, check the vendor interface's **Properties → Details → Compatible Ids**. Look for `USB\Class_FF&SubClass_50&Prot_01` (recovery) or `USB\Class_FF&SubClass_50&Prot_02` (first boot). Only that child needs WinUSB. Leave the composite parent and RNDIS network adapter unchanged. If the driver is missing, use the desktop installer over RNDIS or install WinUSB for that child. Unplug and reconnect the phone before selecting it again.
+
 1. Back up the phone. Unlocking the bootloader can erase user data. Start in Android with USB debugging enabled or in stock bootloader fastboot.
 2. Confirm the device and boot partition before flashing MinKernel. Select MinKernel after reboot and review the recovery options. The app verifies the signed device and image indexes against the bundled Feather key, then checks image size and SHA-256 before sending bytes. It rechecks the selected device and bootloader before writing.
 3. Select PRP recovery to choose the flavor and disk. The final install action erases the selected target. Keep the tab open and the phone plugged in until installation finishes.

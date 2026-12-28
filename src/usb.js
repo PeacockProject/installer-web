@@ -92,11 +92,42 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 
+class ClaimTimeout extends Error {}
+
+async function claimUSB(d, number, subclass) {
+  // Chromium may wait indefinitely for a Windows driver arrival event.
+  let timer;
+  try {
+    await Promise.race([
+      d.claimInterface(number),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const hint =
+            subclass === 80
+              ? "On Windows, check WinUSB for the Peacock vendor interface only. Leave RNDIS unchanged."
+              : "Check the fastboot driver and USB permissions.";
+          reject(
+            new ClaimTimeout(
+              "USB interface " +
+                number +
+                " timed out. " +
+                hint +
+                " Unplug the phone, reconnect and select it again.",
+            ),
+          );
+        }, 8000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function openUSB(d, { configuration, interface_, alternate }) {
   await d.open();
   if (d.configuration?.configurationValue !== configuration.configurationValue)
     await d.selectConfiguration(configuration.configurationValue);
-  await d.claimInterface(interface_.interfaceNumber);
+  await claimUSB(d, interface_.interfaceNumber, alternate.interfaceSubclass);
   if (alternate.alternateSetting !== interface_.alternate.alternateSetting)
     await d.selectAlternateInterface(
       interface_.interfaceNumber,
@@ -190,7 +221,9 @@ export async function check() {
     return publish(next);
   } catch (e) {
     if (device === d) reset();
-    await d.close().catch(() => {});
+    // A pending claim cannot be cancelled and may also block close().
+    const closing = d.close().catch(() => {});
+    if (!(e instanceof ClaimTimeout)) await closing;
     if (e.name === "NetworkError")
       throw Error(
         "Close other USB tools, check USB permissions and reconnect. " +
