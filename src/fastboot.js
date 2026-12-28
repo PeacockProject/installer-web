@@ -1,3 +1,4 @@
+import { USBTimeout, timed } from "./usbTimeout.js";
 import {
   isMinkernelProduct,
   findCatalogDevice,
@@ -7,13 +8,15 @@ const decode = new TextDecoder();
 const encode = new TextEncoder();
 class Refused extends Error {}
 export class Fastboot {
-  constructor(usb) {
+  constructor(usb, onTimeout) {
+    this.onTimeout = onTimeout;
     this.usb = usb;
   }
   async reply(expected = "OKAY") {
     const lines = [];
     for (let i = 0; i < 4096; i++) {
       const packet = decode.decode(await this.usb.read(64)).replace(/\0+$/, "");
+      if (this.expired) throw Error("Fastboot connection expired");
       const type = packet.slice(0, 4),
         text = packet.slice(4).trim();
       if (type === "INFO" || type === "TEXT") {
@@ -28,6 +31,27 @@ export class Fastboot {
     throw Error("Too many fastboot messages");
   }
   async command(cmd, expected) {
+    if (this.expired) throw Error("Fastboot connection expired");
+    // Bound read-only queries only. Never time out a flash or reboot here.
+    if (
+      cmd.startsWith("getvar:") ||
+      cmd === "oem installedprp" ||
+      cmd === "oem installedos"
+    ) {
+      try {
+        await timed(
+          this.usb.write(encode.encode(cmd)),
+          "Sending fastboot " + cmd,
+        );
+        return await timed(this.reply(expected), "Waiting for fastboot " + cmd);
+      } catch (e) {
+        if (e instanceof USBTimeout) {
+          this.expired = true;
+          this.onTimeout?.();
+        }
+        throw e;
+      }
+    }
     await this.usb.write(encode.encode(cmd));
     return this.reply(expected);
   }

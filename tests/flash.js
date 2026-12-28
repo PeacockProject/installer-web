@@ -36,9 +36,12 @@ try {
       configuration: cfg,
       configurations: [cfg],
       open: async () => {},
-      close: async () => {},
+      close: async () => {
+        if (window.stall) return new Promise(() => {});
+      },
       claimInterface: async () => {},
       transferOut: async (n, b) => {
+        if (window.stall === "write") return new Promise(() => {});
         if (remaining) {
           remaining -= b.length;
           if (!remaining) replies.push("OKAY");
@@ -64,7 +67,8 @@ try {
             const a =
               {
                 "getvar:product": stage ? "OKAYMinKernel" : "OKAYdaisy",
-                "getvar:unlocked": location.hash === "#locked" ? "OKAYno" : "OKAYyes",
+                "getvar:unlocked":
+                  location.hash === "#locked" ? "OKAYno" : "OKAYyes",
                 "getvar:is-userspace": "OKAYno",
                 "getvar:minkernel-device": "OKAYdaisy",
                 "getvar:minkernel-version": "OKAY0.0.22",
@@ -76,21 +80,50 @@ try {
         }
         return { status: "ok", bytesWritten: b.length };
       },
-      transferIn: async () => ({
-        status: "ok",
-        data: new DataView(new TextEncoder().encode(replies.shift()).buffer),
-      }),
+      transferIn: async () => {
+        if (window.stall === "read") {
+          replies.shift();
+          return new Promise(() => {});
+        }
+        return {
+          status: "ok",
+          data: new DataView(new TextEncoder().encode(replies.shift()).buffer),
+        };
+      },
     };
     Object.defineProperty(navigator, "usb", {
       value: Object.assign(usb, { requestDevice: async () => device }),
     });
   });
-  const url = process.env.INSTALLER_URL ?? "http://127.0.0.1:" + server.address().port;
+  const url =
+    process.env.INSTALLER_URL ?? "http://127.0.0.1:" + server.address().port;
   await page.goto(url + "#locked");
+  for (const [stall, message] of [
+    ["write", "Sending"],
+    ["read", "Waiting for"],
+  ]) {
+    await page.evaluate((mode) => (window.stall = mode), stall);
+    await page.getByRole("button", { name: "Select phone" }).click();
+    await page
+      .getByText(message + " fastboot getvar:product timed out.", {
+        exact: false,
+      })
+      .waitFor();
+    assert.equal(
+      await page.getByRole("button", { name: "Select phone" }).isEnabled(),
+      true,
+    );
+    assert.deepEqual(await page.evaluate(() => window.writes), []);
+    console.log("Recovered from stalled fastboot " + stall);
+  }
+  await page.evaluate(() => (window.stall = null));
   await page.getByRole("button", { name: "Select phone" }).click();
   const instructions = page.getByText("Show unlock instructions");
   await instructions.waitFor();
-  assert.match(await page.locator("body").innerText(), /development only.*no warranty.*erases all phone data/s);
+  assert.match(
+    await page.locator("body").innerText(),
+    /development only.*no warranty.*erases all phone data/s,
+  );
   const steps = page.locator("details .steps");
   assert.equal(await steps.isVisible(), false);
   await instructions.click();

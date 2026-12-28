@@ -1,3 +1,4 @@
+import { USBTimeout, timed } from "./usbTimeout.js";
 import { Adb, AdbDaemonTransport } from "@yume-chan/adb";
 import CredentialStore from "@yume-chan/adb-credential-web";
 import {
@@ -92,46 +93,30 @@ window.addEventListener("beforeunload", (e) => {
   }
 });
 
-class ClaimTimeout extends Error {}
-
-async function claimUSB(d, number, subclass) {
-  // Chromium may wait indefinitely for a Windows driver arrival event.
-  let timer;
-  try {
-    await Promise.race([
-      d.claimInterface(number),
-      new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          const hint =
-            subclass === 80
-              ? "On Windows, check WinUSB for the Peacock vendor interface only. Leave RNDIS unchanged."
-              : "Check the fastboot driver and USB permissions.";
-          reject(
-            new ClaimTimeout(
-              "USB interface " +
-                number +
-                " timed out. " +
-                hint +
-                " Unplug the phone, reconnect and select it again.",
-            ),
-          );
-        }, 8000);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 async function openUSB(d, { configuration, interface_, alternate }) {
-  await d.open();
+  const number = interface_.interfaceNumber;
+  const reconnect = "Unplug the phone, reconnect and select it again.";
+  await timed(d.open(), "Opening the USB device", reconnect);
   if (d.configuration?.configurationValue !== configuration.configurationValue)
-    await d.selectConfiguration(configuration.configurationValue);
-  await claimUSB(d, interface_.interfaceNumber, alternate.interfaceSubclass);
+    await timed(
+      d.selectConfiguration(configuration.configurationValue),
+      "Selecting the USB configuration",
+      reconnect,
+    );
+  const hint =
+    alternate.interfaceSubclass === 80
+      ? "On Windows, check WinUSB for the Peacock vendor interface only. Leave RNDIS unchanged."
+      : "Check the fastboot driver and USB permissions.";
+  await timed(
+    d.claimInterface(number),
+    "Claiming USB interface " + number,
+    hint + " " + reconnect,
+  );
   if (alternate.alternateSetting !== interface_.alternate.alternateSetting)
-    await d.selectAlternateInterface(
-      interface_.interfaceNumber,
-      alternate.alternateSetting,
+    await timed(
+      d.selectAlternateInterface(number, alternate.alternateSetting),
+      "Selecting the USB alternate setting",
+      reconnect,
     );
   const endpoint = (dir) =>
     alternate.endpoints.find((e) => e.type === "bulk" && e.direction === dir)
@@ -180,11 +165,19 @@ async function android(d, intf) {
     unlock: lock === "1" ? "locked" : lock === "0" ? "unlocked" : "unknown",
   });
 }
+function loadCatalog() {
+  return timed(
+    devices(),
+    "Loading the device catalog",
+    "Check your Internet connection and retry.",
+    15000,
+  );
+}
 export async function check() {
   if (task) throw Error("Another operation is running.");
   if (fastboot)
     return exclusive(async () =>
-      publish(await fastboot.probe(await devices())),
+      publish(await fastboot.probe(await loadCatalog())),
     );
   if (adb) return state;
   const d = await navigator.usb.requestDevice({ filters });
@@ -206,10 +199,17 @@ export async function check() {
       mux = connected;
       return publish({ state: mode, serial: d.serialNumber });
     }
-    fastboot = new Fastboot(usb);
-    const list = await devices();
+    const fb = new Fastboot(usb, () => {
+      if (fastboot === fb) {
+        reset();
+        d.close().catch(() => {});
+      }
+    });
+    const list = await loadCatalog();
     if (device !== d) throw Error("Phone disconnected. Select it again.");
-    const next = await fastboot.probe(list);
+    const next = await fb.probe(list);
+    if (device !== d) throw Error("Phone disconnected. Select it again.");
+    fastboot = fb;
     if (next.fastboot.minkernel) {
       pauseBoot(fastboot);
       const expected = sessionStorage.getItem("update:" + next.serial);
@@ -223,7 +223,8 @@ export async function check() {
     if (device === d) reset();
     // A pending claim cannot be cancelled and may also block close().
     const closing = d.close().catch(() => {});
-    if (!(e instanceof ClaimTimeout)) await closing;
+    if (!(e instanceof USBTimeout))
+      await timed(closing, "Closing USB", "", 1000).catch(() => {});
     if (e.name === "NetworkError")
       throw Error(
         "Close other USB tools, check USB permissions and reconnect. " +
