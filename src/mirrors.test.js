@@ -87,7 +87,7 @@ test("Kali APT resumes a binary package over a fixed HTTPS origin", async () => 
     },
   );
   assert.equal(seen.url, "https://kali.download/kali/pool/main/a/a/a+1.deb");
-  assert.equal(seen.opts.redirect, "error");
+  assert.equal(seen.opts.redirect, "manual");
   assert.equal(seen.opts.headers.get("Range"), "bytes=1-");
   assert.equal(seen.opts.headers.has("Authorization"), false);
   assert.match(out.toString(), /^HTTP\/1.1 206 .*Content-Range: bytes 1-2\/3/s);
@@ -161,3 +161,12 @@ test(
     );
   },
 );
+
+test("Kali relay refuses archive redirects", async () => {
+  const out = await request(
+    ["GET /kali/dists/kali-rolling/InRelease HTTP/1.1\r\n\r\n"],
+    async () => Response.redirect("https://example.org/"),
+  );
+  assert.match(out.toString(), /^HTTP\/1.1 502 /);
+  assert.ok(!out.includes("example.org"));
+});

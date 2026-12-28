@@ -51,9 +51,14 @@ export function serveKali(ws, fetchArchive = fetch) {
     const res = await fetchArchive(url, {
       method,
       headers,
-      redirect: "error",
+      redirect: "manual",
       signal: abort.signal,
     });
+    // Workers support manual and follow. Never follow archive redirects.
+    if (res.status >= 300 && res.status < 400 && res.status !== 304) {
+      await res.body?.cancel();
+      return fail("502 Bad Gateway");
+    }
     let reply = `HTTP/1.1 ${res.status} ${res.statusText}\r\nConnection: close\r\n`;
     for (const name of [
       "Content-Length",
