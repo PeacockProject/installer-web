@@ -59,6 +59,12 @@ export function packageHeaders(source) {
   return headers;
 }
 
+export function isHTML(response) {
+  return /^\s*(text\/html|application\/xhtml\+xml)\b/i.test(
+    response.headers.get("Content-Type") || "",
+  );
+}
+
 export const metadata = [
   "Content-Length",
   "Content-Range",
@@ -82,7 +88,12 @@ export async function packageResponse(
     return new Response(null, { status: 400 });
   const headers = packageHeaders(requestHeaders);
   headers.set("Accept-Encoding", "identity");
-  const upstream = await fetcher(url, {
+  // Fedora's primary host may serve an interactive HTML challenge to
+  // server-side clients. Princeton mirrors the same /pub/fedora/linux tree.
+  const mirror = new URL(url);
+  if (mirror.hostname === "dl.fedoraproject.org")
+    mirror.hostname = "mirror.math.princeton.edu";
+  const upstream = await fetcher(mirror.href, {
     method,
     headers,
     signal,
@@ -90,9 +101,8 @@ export async function packageResponse(
     cache: "no-store",
   });
   if (
-    upstream.status >= 300 &&
-    upstream.status < 400 &&
-    upstream.status !== 304
+    (upstream.ok && isHTML(upstream)) ||
+    (upstream.status >= 300 && upstream.status < 400 && upstream.status !== 304)
   ) {
     await upstream.body?.cancel();
     return new Response(null, { status: 502 });

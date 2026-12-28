@@ -49,7 +49,7 @@ Run `npm run test:relay` to check the deployed WebSocket relay with an HTTPS cat
 
 The browser receives package requests through the paired OOBE or recovery tunnel. For HTTP GET and HEAD requests matching the fixed archive paths in `packages.js`, it tries the HTTPS mirror directly without credentials. If CORS blocks access, the browser uses the same-origin `/packages/<host>/<path>` endpoint. The server passes through the upstream response stream, keeping large downloads out of the WebSocket relay. Both paths support range requests and conditional downloads. Package signature verification stays on the phone.
 
-Kali HTTP requests use `kali.download`. The browser remembers failed direct attempts for the page lifetime. Keep the allowed HTTPS origins in `public/_headers` and `server.js` in sync with the host mappings. The package endpoint rejects redirects and only forwards range and cache validators.
+Kali HTTP requests use `kali.download`. The browser remembers failed direct attempts for the page lifetime. Keep the allowed HTTPS origins in `public/_headers` and `server.js` in sync with the host mappings. The package endpoint uses Princeton’s public Fedora mirror for the Fedora Linux tree. It rejects redirects and HTML challenge pages and only forwards range and cache validators.
 
 HTTPS CONNECT tunnels and other unmatched requests still use `/relay`. These are subject to the Worker CPU budget and the exact mirror list in `mirrors.js`. A distribution configured with HTTPS sources may therefore still fail on large transfers. The desktop GUI uses the computer's own network connection.
 

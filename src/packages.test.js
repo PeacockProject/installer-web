@@ -130,3 +130,21 @@ test("HEAD and cached responses do not invent a body", async () => {
     assert.equal(r.headers.get("ETag"), "abc");
   }
 });
+
+test("Fedora uses the selected mirror and never returns an HTML challenge as a package", async () => {
+  const suffix = "/pub/fedora/linux/releases/43/test.rpm";
+  const res = await packageResponse(
+    "/packages/dl.fedoraproject.org" + suffix,
+    "GET",
+    new Headers(),
+    undefined,
+    async (url) => {
+      assert.equal(url, "https://mirror.math.princeton.edu" + suffix);
+      return new Response("challenge", {
+        headers: { "Content-Type": "text/html; charset=utf-8" },
+      });
+    },
+  );
+  assert.equal(res.status, 502);
+  assert.equal(res.body, null);
+});

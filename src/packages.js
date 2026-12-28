@@ -1,4 +1,4 @@
-import { archiveURL, metadata, packageHeaders } from "../packages.js";
+import { archiveURL, isHTML, metadata, packageHeaders } from "../packages.js";
 
 // A failed CORS check should cost one probe per mirror, not one per package.
 const unavailable = new Set();
@@ -51,6 +51,7 @@ export async function openPackage(method, raw, fields, fetcher = fetch) {
       );
       if (
         res.type === "opaque" ||
+        isHTML(res) ||
         (res.status === 206 && !res.headers.has("Content-Range"))
       ) {
         await res.body?.cancel();
