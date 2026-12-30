@@ -27,6 +27,7 @@
     "react-dom": "^18.3.1",
     "sirv": "^3.0.2",
     "smol-toml": "^1.9.1",
+    "three": "^0.188.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
